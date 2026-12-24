@@ -1,0 +1,20 @@
+services:
+  musify-server:
+    build: .
+    image: musify-server:latest
+    container_name: musify-server
+    restart: unless-stopped
+    ports:
+      - "${MUSIFY_BIND_ADDRESS:-0.0.0.0}:${MUSIFY_PORT:-8080}:8080"
+    volumes:
+      - "${MUSIC_HOST_DIR:?Set MUSIC_HOST_DIR}:/music:ro"
+      - "${MUSIFY_DATA_HOST_DIR:-./data}:/data"
+    environment:
+      MUSIC_DIR: /music
+      DATA_DIR: /data
+      JWT_SECRET: "${JWT_SECRET:?Set JWT_SECRET}"
+      MUSIFY_USERNAME: "${MUSIFY_USERNAME:-musify}"
+      MUSIFY_PASSWORD: "${MUSIFY_PASSWORD:?Set MUSIFY_PASSWORD}"
+    read_only: true
+    tmpfs:
+      - /tmp

@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#0b0f0d">
+    <title>Musify Server</title>
+    <link rel="stylesheet" href="/styles.css">
+    <script src="/app.js" defer></script>
+</head>
+<body>
+<header class="topbar">
+    <div class="topbar-content">
+        <a class="brand" href="/" aria-label="Musify Server">
+            <span class="brand-mark">M</span>
+            <span>Musify <small>SERVER</small></span>
+        </a>
+        <span class="connection"><span class="connection-dot"></span>Сервер доступен</span>
+    </div>
+</header>
+<main>
+    <section id="login-view" class="login-shell" hidden>
+        <div class="login-card">
+            <p class="eyebrow">ЛОКАЛЬНАЯ МУЗЫКА</p>
+            <h1>Вход в Musify</h1>
+            <p class="muted">Используйте учётные данные сервера Musify.</p>
+            <form id="login-form">
+                <label for="username">Имя пользователя</label>
+                <input id="username" name="username" autocomplete="username" required autofocus>
+                <label for="password">Пароль</label>
+                <input id="password" name="password" type="password" autocomplete="current-password" required>
+                <p id="login-error" class="form-error" role="alert" hidden></p>
+                <button id="login-button" class="primary full" type="submit">Войти</button>
+            </form>
+        </div>
+    </section>
+
+    <div id="dashboard-view" hidden>
+        <section class="page-heading">
+            <div>
+                <p class="eyebrow">МУЗЫКАЛЬНОЕ ХРАНИЛИЩЕ</p>
+                <h1>Обзор коллекции</h1>
+                <p class="muted">Каталог в контейнере: <code id="directory">—</code></p>
+            </div>
+            <div class="heading-actions">
+                <button id="refresh-button" class="secondary" type="button">Обновить</button>
+                <button id="logout-button" class="ghost" type="button">Выйти</button>
+            </div>
+        </section>
+
+        <section class="stats-grid" aria-label="Статистика хранилища">
+            <article class="stat-card"><span>Треки</span><strong id="track-count">—</strong></article>
+            <article class="stat-card"><span>Объём музыки</span><strong id="total-size">—</strong></article>
+            <article class="stat-card"><span>Исполнители</span><strong id="artist-count">—</strong></article>
+            <article class="stat-card"><span>Альбомы</span><strong id="album-count">—</strong></article>
+            <article class="stat-card"><span>Общая длительность</span><strong id="total-duration">—</strong></article>
+            <article class="stat-card accent-card"><span>Поколение манифеста</span><strong id="generation">—</strong></article>
+        </section>
+
+        <section class="panel scan-panel">
+            <div class="panel-heading">
+                <div>
+                    <p class="eyebrow">БИБЛИОТЕКА</p>
+                    <h2>Сканирование</h2>
+                </div>
+                <span id="scan-badge" class="badge">Ожидание</span>
+            </div>
+            <p class="muted">Проверка новых и изменённых файлов с публикацией нового манифеста только после полного успеха.</p>
+            <div id="scan-progress-wrap" class="progress-wrap" hidden>
+                <progress id="scan-progress"></progress>
+                <span id="scan-progress-text">Подготовка…</span>
+            </div>
+            <p id="scan-error" class="scan-error" role="alert" hidden></p>
+            <dl class="scan-details">
+                <div><dt>Начало</dt><dd id="scan-started">—</dd></div>
+                <div><dt>Завершение</dt><dd id="scan-finished">—</dd></div>
+                <div><dt>Длительность</dt><dd id="scan-duration">—</dd></div>
+                <div><dt>Обработано</dt><dd id="scan-processed">—</dd></div>
+            </dl>
+            <button id="scan-button" class="primary" type="button">Запустить сканирование</button>
+        </section>
+
+        <section class="panel">
+            <div class="panel-heading">
+                <div>
+                    <p class="eyebrow">СОСТАВ КОЛЛЕКЦИИ</p>
+                    <h2>Исполнители и форматы</h2>
+                </div>
+            </div>
+            <div class="breakdown-tabs" role="tablist" aria-label="Разбиение коллекции">
+                <button class="breakdown-tab active" type="button" role="tab" aria-selected="true" data-breakdown="artists">Исполнители</button>
+                <button class="breakdown-tab" type="button" role="tab" aria-selected="false" data-breakdown="formats">Форматы</button>
+            </div>
+            <div id="artists-breakdown" class="table-wrap" role="tabpanel">
+                <table>
+                    <thead><tr><th>Исполнитель</th><th>Треков</th><th>Альбомов</th><th>Объём</th></tr></thead>
+                    <tbody id="artists-body"></tbody>
+                </table>
+            </div>
+            <div id="formats-breakdown" class="table-wrap" role="tabpanel" hidden>
+                <table>
+                    <thead><tr><th>Формат</th><th>Треков</th><th>Объём</th></tr></thead>
+                    <tbody id="formats-body"></tbody>
+                </table>
+            </div>
+        </section>
+    </div>
+</main>
+<div id="toast" class="toast" role="status" hidden></div>
+</body>
+</html>
