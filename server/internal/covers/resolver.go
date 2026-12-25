@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"log"
 	"os"
 	"path"
@@ -188,6 +189,9 @@ func (r *Resolver) Run(ctx context.Context) {
 	if err := r.database.ResetProcessingCovers(ctx); err != nil {
 		log.Printf("reset cover queue: %v", err)
 	}
+	if err := r.database.RequeueEmptyCoverReviews(ctx); err != nil {
+		log.Printf("requeue empty cover reviews: %v", err)
+	}
 	ticker := time.NewTicker(500 * time.Millisecond)
 	defer ticker.Stop()
 	for {
@@ -275,6 +279,33 @@ func (r *Resolver) resolve(ctx context.Context, resolution model.CoverResolution
 		next = time.Now().UTC().Add(24 * time.Hour)
 	}
 	resolution.NextRetry = &next
+	if resolution.Status == "review" {
+		reviewCandidates := make([]model.CoverCandidate, 0, 5)
+		seenURLs := make(map[string]struct{})
+		for _, candidate := range candidates {
+			score := candidateScore(query, candidate)
+			if score < 60 {
+				continue
+			}
+			if _, exists := seenURLs[candidate.URL]; exists {
+				continue
+			}
+			seenURLs[candidate.URL] = struct{}{}
+			reviewCandidates = append(reviewCandidates, model.CoverCandidate{
+				Artist: candidate.Artist, Album: candidate.Album, Title: candidate.Title,
+				ImageURL: candidate.URL, SourceURL: candidate.SourceURL, ExternalID: candidate.ExternalID,
+				Provider: candidate.Provider, Confidence: score,
+			})
+			if len(reviewCandidates) == 5 {
+				break
+			}
+		}
+		if err := r.database.ReplaceCoverCandidates(ctx, resolution.AlbumKey, reviewCandidates); err != nil {
+			return err
+		}
+	} else if err := r.database.ReplaceCoverCandidates(ctx, resolution.AlbumKey, nil); err != nil {
+		return err
+	}
 	return r.database.ApplyCoverResolution(ctx, resolution)
 }
 
@@ -295,6 +326,59 @@ func (r *Resolver) scheduleRetry(ctx context.Context, resolution model.CoverReso
 
 func (r *Resolver) RetryFailed(ctx context.Context) error {
 	return r.database.RetryFailedCovers(ctx)
+}
+
+func (r *Resolver) Reviews(ctx context.Context) ([]model.CoverReview, error) {
+	return r.database.CoverReviews(ctx)
+}
+
+func (r *Resolver) PreviewCandidate(ctx context.Context, id int64) (string, error) {
+	candidate, err := r.database.CoverCandidate(ctx, id)
+	if err != nil {
+		return "", err
+	}
+	requestCtx, cancel := context.WithTimeout(ctx, r.config.RequestTimeout)
+	defer cancel()
+	data, err := r.downloader.Download(requestCtx, candidate.ImageURL)
+	if err != nil {
+		return "", err
+	}
+	return r.images.Save(ctx, data, "candidate", candidate.SourceURL)
+}
+
+func (r *Resolver) SelectCandidate(ctx context.Context, id int64) (model.CoverResolution, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	candidate, err := r.database.CoverCandidate(ctx, id)
+	if err != nil {
+		return model.CoverResolution{}, err
+	}
+	resolution, err := r.database.CoverResolution(ctx, candidate.AlbumKey)
+	if err != nil {
+		return model.CoverResolution{}, err
+	}
+	if resolution.Status != "review" {
+		return model.CoverResolution{}, fmt.Errorf("cover candidate is not awaiting review")
+	}
+	requestCtx, cancel := context.WithTimeout(ctx, r.config.RequestTimeout)
+	data, err := r.downloader.Download(requestCtx, candidate.ImageURL)
+	cancel()
+	if err != nil {
+		return model.CoverResolution{}, err
+	}
+	coverID, err := r.images.Save(ctx, data, candidate.Provider, candidate.SourceURL)
+	if err != nil {
+		return model.CoverResolution{}, err
+	}
+	resolution.Status = "manual"
+	resolution.CoverID = &coverID
+	resolution.Provider = candidate.Provider
+	resolution.ExternalID = candidate.ExternalID
+	resolution.SourceURL = candidate.SourceURL
+	resolution.Confidence = 100
+	resolution.NextRetry = nil
+	resolution.LastError = ""
+	return resolution, r.database.ApplyCoverResolution(ctx, resolution)
 }
 
 func (r *Resolver) Stats(ctx context.Context) (model.CoverStats, error) {

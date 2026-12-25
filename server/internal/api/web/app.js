@@ -12,6 +12,9 @@ let albums = [];
 let albumsSignature = "";
 let albumCoverObserver = null;
 const albumCoverUrls = new Map();
+const reviewCoverUrls = new Map();
+let reviewsSignature = "";
+let coverRetryInFlight = false;
 
 function saveTokens(tokens) {
     accessToken = tokens.accessToken;
@@ -262,7 +265,7 @@ async function loadStatus() {
     currentScan = await request("/v1/sync/status");
     renderScan();
     if (wasRunning && !currentScan.running) {
-        await Promise.all([loadStorage(), loadAlbums()]);
+        await Promise.all([loadStorage(), loadAlbums(), loadReviews()]);
         showToast(currentScan.error ? "Сканирование завершилось с ошибкой" : `Каталог обновлён: поколение #${currentScan.lastGeneration}`);
     }
 }
@@ -277,7 +280,7 @@ function renderCovers(stats) {
     element("covers-failed").textContent = numberFormatter.format(stats.failed);
     element("cover-current").hidden = !stats.currentAlbum;
     element("cover-current").textContent = stats.currentAlbum ? `Поиск: ${stats.currentAlbum}` : "";
-    element("cover-retry-button").disabled = stats.pending > 0;
+    element("cover-retry-button").disabled = coverRetryInFlight;
 }
 
 async function loadCovers() {
@@ -364,8 +367,89 @@ async function loadAlbums() {
     renderAlbums();
 }
 
+async function loadReviewCandidateImage(image, candidateId, placeholder) {
+    try {
+        let url = reviewCoverUrls.get(candidateId);
+        if (!url) {
+            const response = await requestRaw(`/v1/covers/candidates/${candidateId}/image`);
+            url = URL.createObjectURL(await response.blob());
+            reviewCoverUrls.set(candidateId, url);
+        }
+        image.addEventListener("load", () => { placeholder.hidden = true; }, { once: true });
+        image.src = url;
+        image.hidden = false;
+    } catch {
+        placeholder.textContent = "Нет превью";
+    }
+}
+
+async function selectReviewCandidate(button, candidateId) {
+    document.querySelectorAll(".review-candidate").forEach(candidate => { candidate.disabled = true; });
+    try {
+        await request(`/v1/covers/candidates/${candidateId}/select`, { method: "POST" });
+        reviewsSignature = "";
+        await Promise.all([loadReviews(), loadCovers(), loadAlbums()]);
+        showToast("Обложка выбрана и закреплена за альбомом");
+    } catch (error) {
+        showToast(error.message);
+        document.querySelectorAll(".review-candidate").forEach(candidate => { candidate.disabled = false; });
+        button.focus();
+    }
+}
+
+function renderReviews(reviews) {
+    element("review-panel").hidden = reviews.length === 0;
+    element("review-count").textContent = numberFormatter.format(reviews.length);
+    const list = element("review-list");
+    list.replaceChildren();
+    for (const review of reviews) {
+        const section = document.createElement("section");
+        section.className = "review-album";
+        const heading = document.createElement("h3");
+        heading.textContent = review.album || review.title;
+        const artist = document.createElement("p");
+        artist.className = "muted";
+        artist.textContent = review.artist;
+        const candidates = document.createElement("div");
+        candidates.className = "review-candidates";
+        for (const candidate of review.candidates) {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.className = "review-candidate";
+            button.addEventListener("click", () => selectReviewCandidate(button, candidate.id));
+            const thumb = document.createElement("span");
+            thumb.className = "review-thumb";
+            const placeholder = document.createElement("span");
+            placeholder.textContent = "Загрузка…";
+            const image = document.createElement("img");
+            image.alt = `Кандидат на обложку альбома ${review.album}`;
+            image.hidden = true;
+            thumb.append(placeholder, image);
+            const meta = document.createElement("span");
+            meta.className = "review-candidate-meta";
+            meta.textContent = `${candidate.provider} · ${candidate.confidence}/100`;
+            const action = document.createElement("span");
+            action.className = "review-candidate-action";
+            action.textContent = "Использовать эту обложку";
+            button.append(thumb, meta, action);
+            candidates.append(button);
+            loadReviewCandidateImage(image, candidate.id, placeholder);
+        }
+        section.append(heading, artist, candidates);
+        list.append(section);
+    }
+}
+
+async function loadReviews() {
+    const reviews = await request("/v1/covers/review");
+    const signature = JSON.stringify(reviews.map(review => [review.albumKey, review.candidates.map(candidate => candidate.id)]));
+    if (signature === reviewsSignature) return;
+    reviewsSignature = signature;
+    renderReviews(reviews);
+}
+
 async function loadAll() {
-    await Promise.all([loadStorage(), loadStatus(), loadCovers(), loadAlbums()]);
+    await Promise.all([loadStorage(), loadStatus(), loadCovers(), loadAlbums(), loadReviews()]);
 }
 
 element("album-search").addEventListener("input", renderAlbums);
@@ -422,12 +506,16 @@ element("scan-button").addEventListener("click", async () => {
 });
 
 element("cover-retry-button").addEventListener("click", async () => {
+    if (coverRetryInFlight) return;
+    coverRetryInFlight = true;
     element("cover-retry-button").disabled = true;
     try {
         renderCovers(await request("/v1/covers/retry", { method: "POST" }));
         showToast("Повторный поиск обложек запущен");
     } catch (error) {
         showToast(error.message);
+    } finally {
+        coverRetryInFlight = false;
         element("cover-retry-button").disabled = false;
     }
 });
@@ -453,6 +541,9 @@ element("logout-button").addEventListener("click", async () => {
     albumCoverObserver?.disconnect();
     for (const url of albumCoverUrls.values()) URL.revokeObjectURL(url);
     albumCoverUrls.clear();
+    for (const url of reviewCoverUrls.values()) URL.revokeObjectURL(url);
+    reviewCoverUrls.clear();
+    reviewsSignature = "";
     albumsSignature = "";
     showLogin();
 });
@@ -472,6 +563,9 @@ setInterval(() => {
         loadCovers().catch(() => {});
     }
 }, 2000);
+setInterval(() => {
+    if (!element("dashboard-view").hidden) loadReviews().catch(() => {});
+}, 10000);
 setInterval(() => {
     if (!element("dashboard-view").hidden) loadAlbums().catch(() => {});
 }, 30000);

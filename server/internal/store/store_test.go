@@ -40,3 +40,37 @@ func TestStorageStatsArtistDirectories(t *testing.T) {
 		t.Fatalf("directories: %v; want %v", artist.Directories, expected)
 	}
 }
+
+func TestRequeueEmptyCoverReviews(t *testing.T) {
+	ctx := context.Background()
+	database, err := Open(ctx, filepath.Join(t.TempDir(), "data"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer database.Close()
+	resolution := model.CoverResolution{AlbumKey: "album", Artist: "Artist", Album: "Album", Status: "review"}
+	if err := database.SaveCoverResolution(ctx, resolution); err != nil {
+		t.Fatal(err)
+	}
+	if err := database.RequeueEmptyCoverReviews(ctx); err != nil {
+		t.Fatal(err)
+	}
+	resolution, err = database.CoverResolution(ctx, "album")
+	if err != nil || resolution.Status != "pending" {
+		t.Fatalf("empty review was not requeued: %+v, %v", resolution, err)
+	}
+	if err := database.ReplaceCoverCandidates(ctx, "album", []model.CoverCandidate{{ImageURL: "https://example.com/cover.jpg", Provider: "test"}}); err != nil {
+		t.Fatal(err)
+	}
+	resolution.Status = "review"
+	if err := database.SaveCoverResolution(ctx, resolution); err != nil {
+		t.Fatal(err)
+	}
+	if err := database.RequeueEmptyCoverReviews(ctx); err != nil {
+		t.Fatal(err)
+	}
+	resolution, err = database.CoverResolution(ctx, "album")
+	if err != nil || resolution.Status != "review" {
+		t.Fatalf("review with candidates was requeued: %+v, %v", resolution, err)
+	}
+}

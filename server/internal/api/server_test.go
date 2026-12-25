@@ -54,13 +54,15 @@ func TestMusicAPI(t *testing.T) {
 	response := httptest.NewRecorder()
 	handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/", nil))
 	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `id="login-form"`) ||
-		!strings.Contains(response.Body.String(), `id="albums-grid"`) {
+		!strings.Contains(response.Body.String(), `id="albums-grid"`) ||
+		!strings.Contains(response.Body.String(), `id="review-panel"`) {
 		t.Fatalf("frontend: %d %s", response.Code, response.Body.String())
 	}
 	response = httptest.NewRecorder()
 	handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/app.js", nil))
 	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), "/v1/sync/status") ||
-		!strings.Contains(response.Body.String(), "/v1/library/albums") {
+		!strings.Contains(response.Body.String(), "/v1/library/albums") ||
+		!strings.Contains(response.Body.String(), "/v1/covers/review") {
 		t.Fatalf("frontend script: %d", response.Code)
 	}
 
@@ -114,6 +116,14 @@ func TestMusicAPI(t *testing.T) {
 	}
 	if response.Code != http.StatusOK || coverStats.Total != 1 || coverStats.Generated != 1 || coverStats.Pending != 1 {
 		t.Fatalf("unexpected cover stats: %d %+v", response.Code, coverStats)
+	}
+
+	response = httptest.NewRecorder()
+	request = httptest.NewRequest(http.MethodGet, "/v1/covers/review", nil)
+	request.Header.Set("Authorization", "Bearer "+tokens.AccessToken)
+	handler.ServeHTTP(response, request)
+	if response.Code != http.StatusOK || strings.TrimSpace(response.Body.String()) != "[]" {
+		t.Fatalf("cover reviews: %d %s", response.Code, response.Body.String())
 	}
 
 	response = httptest.NewRecorder()

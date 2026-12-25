@@ -114,6 +114,11 @@ func (s *Store) ApplyCoverResolution(ctx context.Context, resolution model.Cover
 		time.Now().Unix(), resolution.AlbumKey); err != nil {
 		return err
 	}
+	if resolution.Status == "found" || resolution.Status == "manual" {
+		if _, err = tx.ExecContext(ctx, `DELETE FROM cover_candidates WHERE album_key=?`, resolution.AlbumKey); err != nil {
+			return err
+		}
+	}
 	if changed > 0 {
 		if _, err = tx.ExecContext(ctx, `UPDATE metadata SET value=CAST(value AS INTEGER)+1 WHERE key='generation'`); err != nil {
 			return err
@@ -152,6 +157,12 @@ func (s *Store) PruneCoverResolutions(ctx context.Context, validKeys map[string]
 		}
 	}
 	return tx.Commit()
+}
+
+func (s *Store) RequeueEmptyCoverReviews(ctx context.Context) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE album_cover_resolution SET status='pending', next_retry_at=NULL, updated_at=?
+		WHERE status='review' AND NOT EXISTS (SELECT 1 FROM cover_candidates WHERE album_key=album_cover_resolution.album_key)`, time.Now().Unix())
+	return err
 }
 
 func (s *Store) RetryFailedCovers(ctx context.Context) error {
@@ -193,4 +204,79 @@ func (s *Store) CoverStats(ctx context.Context) (model.CoverStats, error) {
 		}
 	}
 	return stats, rows.Err()
+}
+
+func (s *Store) ReplaceCoverCandidates(ctx context.Context, albumKey string, candidates []model.CoverCandidate) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `DELETE FROM cover_candidates WHERE album_key=?`, albumKey); err != nil {
+		return err
+	}
+	for position, candidate := range candidates {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO cover_candidates(
+			album_key, artist, album, title, image_url, source_url, external_id, provider, confidence, position
+		) VALUES(?,?,?,?,?,?,?,?,?,?)`, albumKey, candidate.Artist, candidate.Album, candidate.Title,
+			candidate.ImageURL, candidate.SourceURL, candidate.ExternalID, candidate.Provider,
+			candidate.Confidence, position); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+func (s *Store) CoverReviews(ctx context.Context) ([]model.CoverReview, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT album_key, artist, album, title, cover_id
+		FROM album_cover_resolution WHERE status='review' ORDER BY artist, album`)
+	if err != nil {
+		return nil, err
+	}
+	reviews := make([]model.CoverReview, 0)
+	for rows.Next() {
+		var review model.CoverReview
+		if err := rows.Scan(&review.AlbumKey, &review.Artist, &review.Album, &review.Title, &review.CoverID); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		reviews = append(reviews, review)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	for index := range reviews {
+		candidateRows, err := s.db.QueryContext(ctx, `SELECT id, album_key, artist, album, title, image_url,
+			source_url, external_id, provider, confidence FROM cover_candidates WHERE album_key=? ORDER BY position`, reviews[index].AlbumKey)
+		if err != nil {
+			return nil, err
+		}
+		candidates := make([]model.CoverCandidate, 0)
+		for candidateRows.Next() {
+			candidate, err := scanCoverCandidate(candidateRows)
+			if err != nil {
+				candidateRows.Close()
+				return nil, err
+			}
+			candidates = append(candidates, candidate)
+		}
+		if err := candidateRows.Close(); err != nil {
+			return nil, err
+		}
+		reviews[index].Candidates = candidates
+	}
+	return reviews, nil
+}
+
+func (s *Store) CoverCandidate(ctx context.Context, id int64) (model.CoverCandidate, error) {
+	row := s.db.QueryRowContext(ctx, `SELECT id, album_key, artist, album, title, image_url,
+		source_url, external_id, provider, confidence FROM cover_candidates WHERE id=?`, id)
+	return scanCoverCandidate(row)
+}
+
+func scanCoverCandidate(row rowScanner) (model.CoverCandidate, error) {
+	var candidate model.CoverCandidate
+	err := row.Scan(&candidate.ID, &candidate.AlbumKey, &candidate.Artist, &candidate.Album, &candidate.Title,
+		&candidate.ImageURL, &candidate.SourceURL, &candidate.ExternalID, &candidate.Provider, &candidate.Confidence)
+	return candidate, err
 }

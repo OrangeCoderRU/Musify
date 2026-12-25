@@ -124,3 +124,25 @@ type CoverStats struct {
 	Failed    int    `json:"failed"`
 	Current   string `json:"currentAlbum,omitempty"`
 }
+
+type CoverCandidate struct {
+	ID         int64  `json:"id"`
+	AlbumKey   string `json:"-"`
+	Artist     string `json:"artist"`
+	Album      string `json:"album"`
+	Title      string `json:"title"`
+	ImageURL   string `json:"-"`
+	SourceURL  string `json:"sourceUrl"`
+	ExternalID string `json:"externalId"`
+	Provider   string `json:"provider"`
+	Confidence int    `json:"confidence"`
+}
+
+type CoverReview struct {
+	AlbumKey   string           `json:"albumKey"`
+	Artist     string           `json:"artist"`
+	Album      string           `json:"album"`
+	Title      string           `json:"title"`
+	CoverID    *string          `json:"coverId"`
+	Candidates []CoverCandidate `json:"candidates"`
+}

@@ -80,6 +80,16 @@ func (s *Store) migrate(ctx context.Context) error {
 		updated_at INTEGER NOT NULL
 	);
 	CREATE INDEX IF NOT EXISTS cover_resolution_retry ON album_cover_resolution(status, next_retry_at);
+	CREATE TABLE IF NOT EXISTS cover_candidates (
+		id INTEGER PRIMARY KEY AUTOINCREMENT, album_key TEXT NOT NULL,
+		artist TEXT NOT NULL, album TEXT NOT NULL, title TEXT NOT NULL,
+		image_url TEXT NOT NULL, source_url TEXT NOT NULL DEFAULT '',
+		external_id TEXT NOT NULL DEFAULT '', provider TEXT NOT NULL,
+		confidence INTEGER NOT NULL, position INTEGER NOT NULL,
+		UNIQUE(album_key, image_url),
+		FOREIGN KEY(album_key) REFERENCES album_cover_resolution(album_key) ON DELETE CASCADE
+	);
+	CREATE INDEX IF NOT EXISTS cover_candidates_album ON cover_candidates(album_key, position);
 	`
 	_, err := s.db.ExecContext(ctx, schema)
 	return err

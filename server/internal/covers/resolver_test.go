@@ -167,3 +167,65 @@ func testImage(t *testing.T) []byte {
 	}
 	return encoded.Bytes()
 }
+
+func TestResolverReviewAndManualSelection(t *testing.T) {
+	ctx := context.Background()
+	root := t.TempDir()
+	database, err := store.Open(ctx, filepath.Join(root, "data"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer database.Close()
+	imageServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write(testImage(t))
+	}))
+	defer imageServer.Close()
+	provider := fakeProvider{candidates: []Candidate{{
+		Artist: "Linkin Park", Album: "Hybrid", URL: imageServer.URL,
+		ExternalID: "review-release", Provider: "fake",
+	}}}
+	resolver := NewResolver(database, NewImageStore(filepath.Join(root, "data"), database),
+		NewDownloader(2*time.Second, 2<<20, true), []Provider{provider}, root,
+		Config{Fallback: true, RequestTimeout: 2 * time.Second})
+	tracks := []model.Track{{ID: "1", Path: "Linkin Park/Hybrid Theory/01.flac", Artist: "Linkin Park", Album: "Hybrid Theory", Title: "Papercut"}}
+	if _, err := resolver.Publish(ctx, tracks, database.PublishTracks); err != nil {
+		t.Fatal(err)
+	}
+	claimed, err := database.ClaimCoverResolution(ctx, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := resolver.resolve(ctx, claimed); err != nil {
+		t.Fatal(err)
+	}
+	reviews, err := resolver.Reviews(ctx)
+	if err != nil || len(reviews) != 1 || len(reviews[0].Candidates) != 1 {
+		t.Fatalf("unexpected reviews: %+v, %v", reviews, err)
+	}
+	candidate := reviews[0].Candidates[0]
+	if candidate.Confidence != 60 {
+		t.Fatalf("unexpected candidate confidence: %+v", candidate)
+	}
+	if _, err := resolver.PreviewCandidate(ctx, candidate.ID); err != nil {
+		t.Fatal(err)
+	}
+	selected, err := resolver.SelectCandidate(ctx, candidate.ID)
+	if err != nil || selected.Status != "manual" || selected.Confidence != 100 || selected.CoverID == nil {
+		t.Fatalf("manual selection: %+v, %v", selected, err)
+	}
+	published, err := database.AllTracks(ctx)
+	if err != nil || len(published) != 1 || published[0].CoverID == nil || *published[0].CoverID != *selected.CoverID {
+		t.Fatalf("selected cover not applied: %+v, %v", published, err)
+	}
+	if _, err := resolver.Publish(ctx, published, database.PublishTracks); err != nil {
+		t.Fatal(err)
+	}
+	preserved, err := database.CoverResolution(ctx, selected.AlbumKey)
+	if err != nil || preserved.Status != "manual" || *preserved.CoverID != *selected.CoverID {
+		t.Fatalf("manual cover not preserved: %+v, %v", preserved, err)
+	}
+	reviews, err = resolver.Reviews(ctx)
+	if err != nil || len(reviews) != 0 {
+		t.Fatalf("resolved review remained: %+v, %v", reviews, err)
+	}
+}

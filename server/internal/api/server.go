@@ -67,6 +67,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/sync/status", s.requireAuth(s.scanStatus))
 	mux.HandleFunc("POST /v1/sync/rescan", s.requireAuth(s.rescan))
 	mux.HandleFunc("GET /v1/covers/status", s.requireAuth(s.coverStatus))
+	mux.HandleFunc("GET /v1/covers/review", s.requireAuth(s.coverReviews))
+	mux.HandleFunc("GET /v1/covers/candidates/{id}/image", s.requireAuth(s.candidateCover))
+	mux.HandleFunc("POST /v1/covers/candidates/{id}/select", s.requireAuth(s.selectCandidate))
 	mux.HandleFunc("POST /v1/covers/retry", s.requireAuth(s.retryCovers))
 	mux.HandleFunc("GET /v1/covers/{id}", s.requireAuth(s.cover))
 	mux.HandleFunc("GET /v1/media/{id}", s.requireAuth(s.media))
@@ -170,6 +173,72 @@ func (s *Server) rescan(w http.ResponseWriter, _ *http.Request) {
 	} else {
 		writeJSON(w, http.StatusOK, s.scanner.Status())
 	}
+}
+
+func (s *Server) coverReviews(w http.ResponseWriter, r *http.Request) {
+	if s.covers == nil {
+		writeJSON(w, http.StatusOK, []model.CoverReview{})
+		return
+	}
+	reviews, err := s.covers.Reviews(r.Context())
+	s.respond(w, reviews, err)
+}
+
+func (s *Server) candidateCover(w http.ResponseWriter, r *http.Request) {
+	if s.covers == nil {
+		writeError(w, http.StatusNotFound, "cover candidate not found")
+		return
+	}
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		writeError(w, http.StatusBadRequest, "invalid candidate id")
+		return
+	}
+	coverID, err := s.covers.PreviewCandidate(r.Context(), id)
+	if errors.Is(err, sql.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "cover candidate not found")
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusBadGateway, "cannot download cover candidate")
+		return
+	}
+	data, err := os.ReadFile(filepath.Join(s.dataDir, "covers", coverID))
+	if err != nil {
+		writeError(w, http.StatusNotFound, "cover candidate image not found")
+		return
+	}
+	w.Header().Set("Content-Type", http.DetectContentType(data))
+	w.Header().Set("Cache-Control", "private, no-cache")
+	w.Header().Set("Content-Length", strconv.Itoa(len(data)))
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(data)
+}
+
+func (s *Server) selectCandidate(w http.ResponseWriter, r *http.Request) {
+	if s.covers == nil {
+		writeError(w, http.StatusNotFound, "cover candidate not found")
+		return
+	}
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		writeError(w, http.StatusBadRequest, "invalid candidate id")
+		return
+	}
+	resolution, err := s.covers.SelectCandidate(r.Context(), id)
+	if errors.Is(err, sql.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "cover candidate not found")
+		return
+	}
+	if err != nil && strings.Contains(err.Error(), "not awaiting review") {
+		writeError(w, http.StatusConflict, err.Error())
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusBadGateway, "cannot select cover candidate")
+		return
+	}
+	writeJSON(w, http.StatusOK, resolution)
 }
 
 func (s *Server) coverStatus(w http.ResponseWriter, r *http.Request) {
