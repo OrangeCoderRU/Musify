@@ -41,6 +41,7 @@ class SyncRepository @Inject constructor(
     private val api: MusicApi,
     private val settings: SettingsStore,
     private val planner: SyncPlanner,
+    private val coverRepository: CoverRepository,
     private val playbackGuard: PlaybackGuard
 ) {
     private val _state = MutableStateFlow(SyncState())
@@ -120,6 +121,8 @@ class SyncRepository @Inject constructor(
                 progress(operation.remote.path)
             }
 
+            coverRepository.syncCovers(plan.remoteTracks)
+
             val latestGeneration = api.getManifest().bodyOrThrow().generation
             if (latestGeneration != manifest.generation) {
                 throw ApiException(409, errorMessage(409))
@@ -143,6 +146,7 @@ class SyncRepository @Inject constructor(
             dao.replaceAll(manifest.tracks.map { remote ->
                 remote.toTrack(manifest.generation, localAfter[remote.id])
             })
+            coverRepository.prune(manifest.tracks.mapNotNull { it.coverId }.toSet())
             settings.recordSync(manifest.generation, System.currentTimeMillis())
             stagingDir.listFiles()?.filter { it.name.endsWith(".partial") && it.length() == 0L }
                 ?.forEach { it.delete() }

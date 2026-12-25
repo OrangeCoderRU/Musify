@@ -18,7 +18,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.DownloadDone
-import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Inbox
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Card
@@ -43,12 +46,14 @@ import max.sab.musify.ui.theme.Green
 import max.sab.musify.ui.theme.SurfaceVariant
 import max.sab.musify.ui.theme.TextSecondary
 import max.sab.musify.ui.viewmodel.PlayerUiState
+import java.io.File
 
 @Composable
-fun CoverArt(coverId: String?, modifier: Modifier = Modifier) {
+fun CoverArt(coverId: String?, modifier: Modifier = Modifier, localCoverPath: String? = null) {
     val shape = RoundedCornerShape(10.dp)
     SubcomposeAsyncImage(
-        model = coverId?.let { "https://musify.invalid/v1/covers/${Uri.encode(it)}" },
+        model = localCoverPath?.let(::File)
+            ?: coverId?.let { "https://musify.invalid/v1/covers/${Uri.encode(it)}" },
         contentDescription = null,
         modifier = modifier.clip(shape).background(SurfaceVariant),
         contentScale = ContentScale.Crop,
@@ -63,7 +68,7 @@ private fun CoverPlaceholder() {
         modifier = Modifier.fillMaxSize().background(SurfaceVariant),
         contentAlignment = Alignment.Center
     ) {
-        Icon(Icons.Rounded.MusicNote, null, tint = TextSecondary, modifier = Modifier.size(36.dp))
+        Icon(Icons.Rounded.Image, null, tint = TextSecondary, modifier = Modifier.size(36.dp))
     }
 }
 
@@ -71,6 +76,7 @@ private fun CoverPlaceholder() {
 fun TrackRow(
     track: Track,
     onClick: () -> Unit,
+    onToggleLike: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     trackNumber: Int? = null
 ) {
@@ -86,7 +92,7 @@ fun TrackRow(
                 modifier = Modifier.width(30.dp)
             )
         } else {
-            CoverArt(track.coverId, Modifier.size(48.dp))
+            CoverArt(track.coverId, Modifier.size(48.dp), track.localCoverPath)
             Spacer(Modifier.width(12.dp))
         }
         Column(modifier = Modifier.weight(1f)) {
@@ -111,13 +117,22 @@ fun TrackRow(
             tint = if (track.isDownloaded) Green else TextSecondary,
             modifier = Modifier.size(20.dp)
         )
+        if (onToggleLike != null) {
+            IconButton(onClick = onToggleLike) {
+                Icon(
+                    imageVector = if (track.isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                    contentDescription = if (track.isLiked) "Убрать из Мне нравится" else "Добавить в Мне нравится",
+                    tint = if (track.isLiked) MaterialTheme.colorScheme.error else TextSecondary
+                )
+            }
+        }
     }
 }
 
 @Composable
 fun AlbumCard(album: Album, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Column(modifier = modifier.clickable(onClick = onClick)) {
-        CoverArt(album.coverId, Modifier.fillMaxWidth().aspectRatio(1f))
+        CoverArt(album.coverId, Modifier.fillMaxWidth().aspectRatio(1f), album.localCoverPath)
         Text(
             album.title,
             style = MaterialTheme.typography.titleMedium,
@@ -144,7 +159,7 @@ fun MiniPlayer(state: PlayerUiState, onOpen: () -> Unit, onToggle: () -> Unit) {
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                CoverArt(track.coverId, Modifier.size(46.dp))
+                CoverArt(track.coverId, Modifier.size(46.dp), track.localCoverPath)
                 Column(modifier = Modifier.weight(1f).padding(horizontal = 12.dp)) {
                     Text(track.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
                     Text(track.artist, maxLines = 1, color = TextSecondary, style = MaterialTheme.typography.bodyMedium)
@@ -175,7 +190,7 @@ fun EmptyState(title: String, subtitle: String, modifier: Modifier = Modifier) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Icon(Icons.Rounded.MusicNote, null, tint = TextSecondary, modifier = Modifier.size(52.dp))
+        Icon(Icons.Rounded.Inbox, null, tint = TextSecondary, modifier = Modifier.size(52.dp))
         Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 16.dp))
         Text(
             subtitle,

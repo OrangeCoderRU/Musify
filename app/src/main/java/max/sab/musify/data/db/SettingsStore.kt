@@ -24,6 +24,9 @@ import javax.inject.Singleton
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "musify_settings")
 
+internal fun toggleLikedId(ids: Set<String>, id: String): Set<String> =
+    if (id in ids) ids - id else ids + id
+
 @Singleton
 class SettingsStore @Inject constructor(
     @ApplicationContext private val context: Context
@@ -44,6 +47,9 @@ class SettingsStore @Inject constructor(
     val syncScopeJson: Flow<String?> = dataStore.data.map { it[SYNC_SCOPE] }
     val recentTrackIds: Flow<List<String>> = dataStore.data.map {
         it[RECENT_TRACKS]?.split(SEPARATOR)?.filter(String::isNotBlank).orEmpty()
+    }
+    val likedTrackIds: Flow<Set<String>> = dataStore.data.map {
+        it[LIKED_TRACKS]?.split(SEPARATOR)?.filter(String::isNotBlank).orEmpty().toSet()
     }
 
     suspend fun setServerUrl(url: String) = dataStore.edit { it[SERVER_URL] = url }
@@ -81,6 +87,11 @@ class SettingsStore @Inject constructor(
         it[RECENT_TRACKS] = (listOf(id) + current.filterNot(id::equals)).take(20).joinToString(SEPARATOR)
     }
 
+    suspend fun toggleLikedTrack(id: String) = dataStore.edit {
+        val current = it[LIKED_TRACKS]?.split(SEPARATOR).orEmpty().filter(String::isNotBlank).toSet()
+        it[LIKED_TRACKS] = toggleLikedId(current, id).joinToString(SEPARATOR)
+    }
+
     private companion object {
         val SERVER_URL = stringPreferencesKey("server_url")
         val ACCESS_TOKEN = stringPreferencesKey("access_token")
@@ -90,6 +101,7 @@ class SettingsStore @Inject constructor(
         val LAST_SYNC_TIME = longPreferencesKey("last_sync_time")
         val LAST_SYNC_GENERATION = intPreferencesKey("last_sync_generation")
         val RECENT_TRACKS = stringPreferencesKey("recent_tracks")
+        val LIKED_TRACKS = stringPreferencesKey("liked_tracks")
         val SYNC_SCOPE = stringPreferencesKey("sync_scope")
         const val SEPARATOR = "\u001f"
     }

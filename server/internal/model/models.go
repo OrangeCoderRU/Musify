@@ -67,10 +67,11 @@ type FormatStats struct {
 }
 
 type ArtistStats struct {
-	Name       string `json:"name"`
-	TrackCount int    `json:"trackCount"`
-	AlbumCount int    `json:"albumCount"`
-	TotalBytes int64  `json:"totalBytes"`
+	Name        string   `json:"name"`
+	TrackCount  int      `json:"trackCount"`
+	AlbumCount  int      `json:"albumCount"`
+	TotalBytes  int64    `json:"totalBytes"`
+	Directories []string `json:"directories"`
 }
 
 type StorageStats struct {
@@ -94,4 +95,32 @@ type ScanStatus struct {
 	ExistingTracks  int        `json:"existingTracks"`
 	LastGeneration  int        `json:"lastGeneration"`
 	Error           string     `json:"error,omitempty"`
+}
+
+type CoverResolution struct {
+	AlbumKey   string     `json:"albumKey"`
+	Artist     string     `json:"artist"`
+	Album      string     `json:"album"`
+	Title      string     `json:"title"`
+	QueryHash  string     `json:"queryHash"`
+	Status     string     `json:"status"`
+	CoverID    *string    `json:"coverId"`
+	Provider   string     `json:"provider,omitempty"`
+	ExternalID string     `json:"externalId,omitempty"`
+	SourceURL  string     `json:"sourceUrl,omitempty"`
+	Confidence int        `json:"confidence"`
+	Attempts   int        `json:"attempts"`
+	NextRetry  *time.Time `json:"nextRetryAt,omitempty"`
+	LastError  string     `json:"lastError,omitempty"`
+}
+
+type CoverStats struct {
+	Total     int    `json:"coversTotal"`
+	Embedded  int    `json:"embedded"`
+	External  int    `json:"external"`
+	Generated int    `json:"generated"`
+	Pending   int    `json:"pending"`
+	Review    int    `json:"review"`
+	Failed    int    `json:"failed"`
+	Current   string `json:"currentAlbum,omitempty"`
 }

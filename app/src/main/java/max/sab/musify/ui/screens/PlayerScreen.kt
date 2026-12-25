@@ -16,6 +16,8 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Repeat
@@ -57,6 +59,7 @@ fun PlayerScreen(
     state: PlayerUiState,
     onBack: () -> Unit,
     onToggle: () -> Unit,
+    onToggleLike: () -> Unit,
     onNext: () -> Unit,
     onPrevious: () -> Unit,
     onSeek: (Long) -> Unit,
@@ -87,7 +90,7 @@ fun PlayerScreen(
                         modifier = Modifier.fillMaxWidth().clickable { onPlayAt(index) }.padding(horizontal = 20.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        CoverArt(item.coverId, Modifier.size(48.dp))
+                        CoverArt(item.coverId, Modifier.size(48.dp), item.localCoverPath)
                         Column(modifier = Modifier.weight(1f).padding(horizontal = 12.dp)) {
                             Text(item.title, color = if (current) Green else MaterialTheme.colorScheme.onSurface, maxLines = 1)
                             Text(item.artist, color = TextSecondary, maxLines = 1)
@@ -100,16 +103,27 @@ fun PlayerScreen(
             Column(modifier = Modifier.fillMaxSize().padding(bottom = 20.dp)) {
                 CoverArt(
                     track.coverId,
-                    Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 16.dp).aspectRatio(1f)
+                    Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 16.dp).aspectRatio(1f),
+                    track.localCoverPath
                 )
                 Spacer(Modifier.weight(1f))
                 Column(modifier = Modifier.padding(horizontal = 24.dp)) {
-                    Text(
-                        track.title,
-                        style = MaterialTheme.typography.headlineSmall,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            track.title,
+                            style = MaterialTheme.typography.headlineSmall,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(onClick = onToggleLike) {
+                            Icon(
+                                if (track.isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                if (track.isLiked) "Убрать из Мне нравится" else "Добавить в Мне нравится",
+                                tint = if (track.isLiked) MaterialTheme.colorScheme.error else TextSecondary
+                            )
+                        }
+                    }
                     Text(
                         "${track.artist} · ${track.album}",
                         color = TextSecondary,

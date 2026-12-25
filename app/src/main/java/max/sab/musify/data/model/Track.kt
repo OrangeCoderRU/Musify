@@ -1,6 +1,7 @@
 package max.sab.musify.data.model
 
 import androidx.room.Entity
+import androidx.room.Ignore
 import androidx.room.Index
 import androidx.room.PrimaryKey
 
@@ -25,7 +26,10 @@ data class Track(
     val isDownloaded: Boolean = false,
     val localPath: String? = null,
     val generation: Int = 0
-)
+) {
+    @Ignore var isLiked: Boolean = false
+    @Ignore var localCoverPath: String? = null
+}
 
 data class Album(
     val id: String,
@@ -33,7 +37,8 @@ data class Album(
     val artist: String,
     val coverId: String?,
     val trackCount: Int,
-    val downloadedTrackCount: Int
+    val downloadedTrackCount: Int,
+    val localCoverPath: String? = null
 )
 
 data class Artist(

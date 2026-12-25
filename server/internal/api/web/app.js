@@ -8,6 +8,10 @@ let refreshToken = sessionStorage.getItem("musifyRefreshToken");
 let currentScan = null;
 let toastTimer = null;
 let refreshPromise = null;
+let albums = [];
+let albumsSignature = "";
+let albumCoverObserver = null;
+const albumCoverUrls = new Map();
 
 function saveTokens(tokens) {
     accessToken = tokens.accessToken;
@@ -67,7 +71,7 @@ async function refreshSession() {
     }
 }
 
-async function request(path, options = {}) {
+async function requestRaw(path, options = {}) {
     const send = () => fetch(path, {
         ...options,
         headers: {
@@ -92,6 +96,11 @@ async function request(path, options = {}) {
         } catch {}
         throw new Error(message);
     }
+    return response;
+}
+
+async function request(path, options = {}) {
+    const response = await requestRaw(path, options);
     return response.status === 204 ? null : response.json();
 }
 
@@ -153,7 +162,7 @@ function renderStorage(stats) {
     if (!stats.artists.length) {
         const row = document.createElement("tr");
         const cell = document.createElement("td");
-        cell.colSpan = 4;
+        cell.colSpan = 5;
         cell.className = "empty-row";
         cell.textContent = "Коллекция пуста";
         row.append(cell);
@@ -161,7 +170,20 @@ function renderStorage(stats) {
     } else {
         for (const artist of stats.artists) {
             const row = document.createElement("tr");
-            for (const value of [artist.name, numberFormatter.format(artist.trackCount), numberFormatter.format(artist.albumCount), formatBytes(artist.totalBytes)]) {
+            const nameCell = document.createElement("td");
+            nameCell.textContent = artist.name;
+            row.append(nameCell);
+            const directoriesCell = document.createElement("td");
+            const directories = document.createElement("ul");
+            directories.className = "directory-list";
+            for (const directory of artist.directories) {
+                const item = document.createElement("li");
+                item.textContent = directory;
+                directories.append(item);
+            }
+            directoriesCell.append(directories);
+            row.append(directoriesCell);
+            for (const value of [numberFormatter.format(artist.trackCount), numberFormatter.format(artist.albumCount), formatBytes(artist.totalBytes)]) {
                 const cell = document.createElement("td");
                 cell.textContent = value;
                 row.append(cell);
@@ -240,14 +262,113 @@ async function loadStatus() {
     currentScan = await request("/v1/sync/status");
     renderScan();
     if (wasRunning && !currentScan.running) {
-        await loadStorage();
+        await Promise.all([loadStorage(), loadAlbums()]);
         showToast(currentScan.error ? "Сканирование завершилось с ошибкой" : `Каталог обновлён: поколение #${currentScan.lastGeneration}`);
     }
 }
 
-async function loadAll() {
-    await Promise.all([loadStorage(), loadStatus()]);
+function renderCovers(stats) {
+    element("covers-total").textContent = numberFormatter.format(stats.coversTotal);
+    element("covers-embedded").textContent = numberFormatter.format(stats.embedded);
+    element("covers-external").textContent = numberFormatter.format(stats.external);
+    element("covers-generated").textContent = numberFormatter.format(stats.generated);
+    element("covers-pending").textContent = numberFormatter.format(stats.pending);
+    element("covers-review").textContent = numberFormatter.format(stats.review);
+    element("covers-failed").textContent = numberFormatter.format(stats.failed);
+    element("cover-current").hidden = !stats.currentAlbum;
+    element("cover-current").textContent = stats.currentAlbum ? `Поиск: ${stats.currentAlbum}` : "";
+    element("cover-retry-button").disabled = stats.pending > 0;
 }
+
+async function loadCovers() {
+    renderCovers(await request("/v1/covers/status"));
+}
+
+async function loadAlbumCover(image, placeholder) {
+    const coverId = image.dataset.coverId;
+    if (!coverId || image.dataset.loading) return;
+    image.dataset.loading = "true";
+    try {
+        let url = albumCoverUrls.get(coverId);
+        if (!url) {
+            const response = await requestRaw(`/v1/covers/${encodeURIComponent(coverId)}`);
+            url = URL.createObjectURL(await response.blob());
+            albumCoverUrls.set(coverId, url);
+        }
+        image.addEventListener("load", () => { placeholder.hidden = true; }, { once: true });
+        image.src = url;
+        image.hidden = false;
+    } catch {
+        image.dataset.loading = "";
+    }
+}
+
+function renderAlbums() {
+    const query = element("album-search").value.trim().toLocaleLowerCase("ru-RU");
+    const filtered = albums.filter(album => `${album.artist} ${album.title}`.toLocaleLowerCase("ru-RU").includes(query));
+    element("albums-count").textContent = query
+        ? `${numberFormatter.format(filtered.length)} из ${numberFormatter.format(albums.length)}`
+        : numberFormatter.format(albums.length);
+    element("albums-empty").hidden = filtered.length > 0;
+    const grid = element("albums-grid");
+    grid.replaceChildren();
+    albumCoverObserver?.disconnect();
+    albumCoverObserver = "IntersectionObserver" in window ? new IntersectionObserver(entries => {
+        for (const entry of entries) {
+            if (!entry.isIntersecting) continue;
+            albumCoverObserver.unobserve(entry.target);
+            const image = entry.target.querySelector("img[data-cover-id]");
+            if (image) loadAlbumCover(image, entry.target.querySelector("span"));
+        }
+    }, { rootMargin: "300px 0px" }) : null;
+
+    for (const album of filtered) {
+        const card = document.createElement("article");
+        card.className = "album-card";
+        const art = document.createElement("div");
+        art.className = "album-art";
+        const placeholder = document.createElement("span");
+        placeholder.textContent = album.title.trim().charAt(0).toLocaleUpperCase("ru-RU") || "—";
+        art.append(placeholder);
+        if (album.coverId) {
+            const image = document.createElement("img");
+            image.dataset.coverId = album.coverId;
+            image.alt = `Обложка альбома ${album.title}`;
+            image.hidden = true;
+            art.append(image);
+            if (albumCoverObserver) albumCoverObserver.observe(art);
+            else loadAlbumCover(image, placeholder);
+        }
+        const title = document.createElement("p");
+        title.className = "album-title";
+        title.textContent = album.title;
+        title.title = album.title;
+        const artist = document.createElement("p");
+        artist.className = "album-artist";
+        artist.textContent = album.artist;
+        artist.title = album.artist;
+        const tracks = document.createElement("p");
+        tracks.className = "album-tracks";
+        tracks.textContent = `${numberFormatter.format(album.trackCount)} треков`;
+        card.append(art, title, artist, tracks);
+        grid.append(card);
+    }
+}
+
+async function loadAlbums() {
+    const result = await request("/v1/library/albums");
+    const signature = JSON.stringify(result.map(album => [album.id, album.coverId, album.trackCount]));
+    albums = result;
+    if (signature === albumsSignature) return;
+    albumsSignature = signature;
+    renderAlbums();
+}
+
+async function loadAll() {
+    await Promise.all([loadStorage(), loadStatus(), loadCovers(), loadAlbums()]);
+}
+
+element("album-search").addEventListener("input", renderAlbums);
 
 document.querySelectorAll("[data-breakdown]").forEach(button => {
     button.addEventListener("click", () => {
@@ -300,6 +421,17 @@ element("scan-button").addEventListener("click", async () => {
     }
 });
 
+element("cover-retry-button").addEventListener("click", async () => {
+    element("cover-retry-button").disabled = true;
+    try {
+        renderCovers(await request("/v1/covers/retry", { method: "POST" }));
+        showToast("Повторный поиск обложек запущен");
+    } catch (error) {
+        showToast(error.message);
+        element("cover-retry-button").disabled = false;
+    }
+});
+
 element("refresh-button").addEventListener("click", async () => {
     element("refresh-button").disabled = true;
     try {
@@ -318,6 +450,10 @@ element("logout-button").addEventListener("click", async () => {
     } catch {}
     clearTokens();
     currentScan = null;
+    albumCoverObserver?.disconnect();
+    for (const url of albumCoverUrls.values()) URL.revokeObjectURL(url);
+    albumCoverUrls.clear();
+    albumsSignature = "";
     showLogin();
 });
 
@@ -331,8 +467,14 @@ if (accessToken || refreshToken) {
 }
 
 setInterval(() => {
-    if (!element("dashboard-view").hidden) loadStatus().catch(() => {});
+    if (!element("dashboard-view").hidden) {
+        loadStatus().catch(() => {});
+        loadCovers().catch(() => {});
+    }
 }, 2000);
+setInterval(() => {
+    if (!element("dashboard-view").hidden) loadAlbums().catch(() => {});
+}, 30000);
 setInterval(() => {
     if (currentScan?.running && !element("dashboard-view").hidden) {
         element("scan-duration").textContent = formatElapsed(elapsedMilliseconds());

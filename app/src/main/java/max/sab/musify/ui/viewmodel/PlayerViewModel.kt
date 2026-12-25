@@ -117,6 +117,11 @@ class PlayerViewModel @Inject constructor(
         controller?.let { if (it.isPlaying) it.pause() else if (it.mediaItemCount > 0) it.play() }
     }
 
+    fun toggleLikedTrack() {
+        val id = _state.value.currentTrack?.id ?: return
+        viewModelScope.launch { repository.toggleLikedTrack(id) }
+    }
+
     fun next() {
         controller?.seekToNextMediaItem()
     }
@@ -159,11 +164,13 @@ class PlayerViewModel @Inject constructor(
 
     private fun mediaItem(track: Track): MediaItem {
         val localFile = track.localPath?.let(::File)?.takeIf { track.isDownloaded && it.isFile }
+        val artwork = track.localCoverPath?.let(::File)?.takeIf(File::isFile)?.let(Uri::fromFile)
+            ?: repository.coverUrl(track.coverId)?.let(Uri::parse)
         val metadata = MediaMetadata.Builder()
             .setTitle(track.title)
             .setArtist(track.artist)
             .setAlbumTitle(track.album)
-            .setArtworkUri(repository.coverUrl(track.coverId)?.let(Uri::parse))
+            .setArtworkUri(artwork)
             .build()
         return MediaItem.Builder()
             .setMediaId(track.id)
@@ -180,8 +187,8 @@ class PlayerViewModel @Inject constructor(
 
     private fun refresh(player: Player) {
         val id = player.currentMediaItem?.mediaId
-        val track = _state.value.queue.firstOrNull { it.id == id }
-            ?: catalog.firstOrNull { it.id == id }
+        val track = catalog.firstOrNull { it.id == id }
+            ?: _state.value.queue.firstOrNull { it.id == id }
         _state.update {
             it.copy(
                 currentTrack = track,

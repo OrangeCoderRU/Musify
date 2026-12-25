@@ -38,6 +38,9 @@ interface MusicApi {
     @POST("v1/sync/rescan")
     suspend fun rescan(): Response<Unit>
 
+    @GET("v1/covers/{coverId}")
+    suspend fun getCover(@Path("coverId") coverId: String): Response<ResponseBody>
+
     @GET("v1/media/{trackId}")
     @Streaming
     suspend fun getMedia(

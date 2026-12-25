@@ -37,7 +37,8 @@ fun HomeScreen(
     isRefreshing: Boolean,
     onRefresh: () -> Unit,
     onSync: () -> Unit,
-    onPlay: (Track, List<Track>) -> Unit
+    onPlay: (Track, List<Track>) -> Unit,
+    onToggleLike: (Track) -> Unit
 ) {
     val downloaded = tracks.filter { it.isDownloaded }
     LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
@@ -76,7 +77,7 @@ fun HomeScreen(
         if (recentTracks.isNotEmpty()) {
             item { SectionTitle("Продолжить прослушивание") }
             items(recentTracks.take(5), key = { "recent_${it.id}" }) { track ->
-                TrackRow(track, onClick = { onPlay(track, recentTracks) })
+                TrackRow(track, onClick = { onPlay(track, recentTracks) }, onToggleLike = { onToggleLike(track) })
             }
         }
         item { SectionTitle("Недавно добавленное") }
@@ -89,7 +90,7 @@ fun HomeScreen(
             }
         } else {
             items(tracks.sortedByDescending { it.generation }.take(10), key = { it.id }) { track ->
-                TrackRow(track, onClick = { onPlay(track, tracks) })
+                TrackRow(track, onClick = { onPlay(track, tracks) }, onToggleLike = { onToggleLike(track) })
             }
         }
     }

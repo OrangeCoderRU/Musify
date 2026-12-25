@@ -19,6 +19,7 @@ class AppViewModel @Inject constructor(
     val isLoggedIn = repository.isLoggedIn.map<Boolean, Boolean?> { it }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
     val tracks = repository.tracks.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val likedTracks = repository.likedTracks.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val albums = repository.albums.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val artists = repository.artists.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val recentTracks = repository.recentTracks.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
@@ -50,6 +51,10 @@ class AppViewModel @Inject constructor(
             }
             _isRefreshing.value = false
         }
+    }
+
+    fun toggleLikedTrack(id: String) {
+        viewModelScope.launch { repository.toggleLikedTrack(id) }
     }
 
     fun dismissError() {

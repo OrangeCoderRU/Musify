@@ -2,6 +2,8 @@ package max.sab.musify.di
 
 import android.content.Context
 import androidx.room.Room
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -20,6 +22,16 @@ import retrofit2.converter.gson.GsonConverterFactory
 import java.util.concurrent.TimeUnit
 import javax.inject.Singleton
 
+private val MIGRATION_1_2 = object : Migration(1, 2) {
+    override fun migrate(database: SupportSQLiteDatabase) {
+        database.execSQL(
+            "CREATE TABLE IF NOT EXISTS `covers` (" +
+                "`id` TEXT NOT NULL, `localPath` TEXT NOT NULL, `sha256` TEXT NOT NULL, " +
+                "`size` INTEGER NOT NULL, PRIMARY KEY(`id`))"
+        )
+    }
+}
+
 @Module
 @InstallIn(SingletonComponent::class)
 object AppModule {
@@ -29,10 +41,13 @@ object AppModule {
         context,
         AppDatabase::class.java,
         "musify.db"
-    ).build()
+    ).addMigrations(MIGRATION_1_2).build()
 
     @Provides
     fun trackDao(database: AppDatabase): TrackDao = database.trackDao()
+
+    @Provides
+    fun coverDao(database: AppDatabase) = database.coverDao()
 
     @Provides
     @Singleton

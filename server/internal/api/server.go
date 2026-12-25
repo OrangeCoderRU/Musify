@@ -19,6 +19,7 @@ import (
 	"golang.org/x/time/rate"
 
 	"musify/internal/auth"
+	"musify/internal/covers"
 	"musify/internal/model"
 	"musify/internal/scanner"
 	"musify/internal/store"
@@ -31,17 +32,22 @@ type Server struct {
 	store    *store.Store
 	auth     *auth.Service
 	scanner  *scanner.Scanner
+	covers   *covers.Resolver
 	musicDir string
 	dataDir  string
 	limiters map[string]*rate.Limiter
 	mu       sync.Mutex
 }
 
-func New(store *store.Store, auth *auth.Service, scanner *scanner.Scanner, musicDir, dataDir string) *Server {
-	return &Server{
+func New(store *store.Store, auth *auth.Service, scanner *scanner.Scanner, musicDir, dataDir string, resolvers ...*covers.Resolver) *Server {
+	server := &Server{
 		store: store, auth: auth, scanner: scanner, musicDir: musicDir, dataDir: dataDir,
 		limiters: make(map[string]*rate.Limiter),
 	}
+	if len(resolvers) > 0 {
+		server.covers = resolvers[0]
+	}
+	return server
 }
 
 func (s *Server) Handler() http.Handler {
@@ -60,6 +66,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/storage", s.requireAuth(s.storage))
 	mux.HandleFunc("GET /v1/sync/status", s.requireAuth(s.scanStatus))
 	mux.HandleFunc("POST /v1/sync/rescan", s.requireAuth(s.rescan))
+	mux.HandleFunc("GET /v1/covers/status", s.requireAuth(s.coverStatus))
+	mux.HandleFunc("POST /v1/covers/retry", s.requireAuth(s.retryCovers))
 	mux.HandleFunc("GET /v1/covers/{id}", s.requireAuth(s.cover))
 	mux.HandleFunc("GET /v1/media/{id}", s.requireAuth(s.media))
 	mux.HandleFunc("HEAD /v1/media/{id}", s.requireAuth(s.media))
@@ -70,7 +78,7 @@ func (s *Server) Handler() http.Handler {
 	files := http.FileServer(http.FS(frontend))
 	mux.Handle("GET /", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-cache")
-		w.Header().Set("Content-Security-Policy", "default-src 'self'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'")
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; connect-src 'self'; img-src 'self' data: blob:; frame-ancestors 'none'; base-uri 'none'")
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("X-Frame-Options", "DENY")
@@ -164,6 +172,28 @@ func (s *Server) rescan(w http.ResponseWriter, _ *http.Request) {
 	}
 }
 
+func (s *Server) coverStatus(w http.ResponseWriter, r *http.Request) {
+	if s.covers == nil {
+		writeJSON(w, http.StatusOK, model.CoverStats{})
+		return
+	}
+	stats, err := s.covers.Stats(r.Context())
+	s.respond(w, stats, err)
+}
+
+func (s *Server) retryCovers(w http.ResponseWriter, r *http.Request) {
+	if s.covers == nil {
+		writeJSON(w, http.StatusOK, model.CoverStats{})
+		return
+	}
+	if err := s.covers.RetryFailed(r.Context()); err != nil {
+		writeError(w, http.StatusInternalServerError, "cannot retry cover search")
+		return
+	}
+	stats, err := s.covers.Stats(r.Context())
+	s.respond(w, stats, err)
+}
+
 func (s *Server) cover(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	decoded, err := hex.DecodeString(id)
@@ -178,7 +208,8 @@ func (s *Server) cover(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", http.DetectContentType(data))
-	w.Header().Set("Cache-Control", "public, max-age=86400")
+	w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
+	w.Header().Set("ETag", `"`+id+`"`)
 	w.Header().Set("Content-Length", strconv.Itoa(len(data)))
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(data)

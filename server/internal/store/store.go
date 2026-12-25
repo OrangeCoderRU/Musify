@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path"
 	"strconv"
 	"strings"
 	"time"
@@ -65,6 +66,20 @@ func (s *Store) migrate(ctx context.Context) error {
 	);
 	CREATE INDEX IF NOT EXISTS tracks_artist ON tracks(artist);
 	CREATE INDEX IF NOT EXISTS tracks_album ON tracks(album_artist, album);
+	CREATE TABLE IF NOT EXISTS covers (
+		id TEXT PRIMARY KEY, mime_type TEXT NOT NULL, width INTEGER NOT NULL,
+		height INTEGER NOT NULL, byte_size INTEGER NOT NULL, source TEXT NOT NULL,
+		source_url TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL
+	);
+	CREATE TABLE IF NOT EXISTS album_cover_resolution (
+		album_key TEXT PRIMARY KEY, artist TEXT NOT NULL, album TEXT NOT NULL,
+		title TEXT NOT NULL, query_hash TEXT NOT NULL, status TEXT NOT NULL,
+		cover_id TEXT, provider TEXT NOT NULL DEFAULT '', external_id TEXT NOT NULL DEFAULT '',
+		source_url TEXT NOT NULL DEFAULT '', confidence INTEGER NOT NULL DEFAULT 0,
+		attempts INTEGER NOT NULL DEFAULT 0, next_retry_at INTEGER, last_error TEXT NOT NULL DEFAULT '',
+		updated_at INTEGER NOT NULL
+	);
+	CREATE INDEX IF NOT EXISTS cover_resolution_retry ON album_cover_resolution(status, next_retry_at);
 	`
 	_, err := s.db.ExecContext(ctx, schema)
 	return err
@@ -210,25 +225,54 @@ func (s *Store) StorageStats(ctx context.Context) (model.StorageStats, error) {
 		return stats, err
 	}
 	artistRows, err := s.db.QueryContext(ctx, `SELECT COALESCE(NULLIF(album_artist, ''), artist) AS name,
-		COUNT(*), COUNT(DISTINCT album), COALESCE(SUM(size), 0)
-		FROM tracks GROUP BY name ORDER BY name COLLATE NOCASE`)
+		album, path, size FROM tracks ORDER BY name COLLATE NOCASE, path`)
 	if err != nil {
 		return stats, err
 	}
-	stats.Artists = make([]model.ArtistStats, 0)
+	type artistAggregate struct {
+		stats       model.ArtistStats
+		albums      map[string]struct{}
+		directories map[string]struct{}
+	}
+	aggregates := make(map[string]*artistAggregate)
+	order := make([]string, 0)
 	for artistRows.Next() {
-		var artist model.ArtistStats
-		if err := artistRows.Scan(&artist.Name, &artist.TrackCount, &artist.AlbumCount, &artist.TotalBytes); err != nil {
+		var name, album, trackPath string
+		var size int64
+		if err := artistRows.Scan(&name, &album, &trackPath, &size); err != nil {
 			artistRows.Close()
 			return stats, err
 		}
-		stats.Artists = append(stats.Artists, artist)
+		aggregate := aggregates[name]
+		if aggregate == nil {
+			aggregate = &artistAggregate{
+				stats:       model.ArtistStats{Name: name, Directories: make([]string, 0)},
+				albums:      make(map[string]struct{}),
+				directories: make(map[string]struct{}),
+			}
+			aggregates[name] = aggregate
+			order = append(order, name)
+		}
+		aggregate.stats.TrackCount++
+		aggregate.stats.TotalBytes += size
+		aggregate.albums[album] = struct{}{}
+		directory := path.Dir(trackPath)
+		if _, exists := aggregate.directories[directory]; !exists {
+			aggregate.directories[directory] = struct{}{}
+			aggregate.stats.Directories = append(aggregate.stats.Directories, directory)
+		}
 	}
 	if err := artistRows.Close(); err != nil {
 		return stats, err
 	}
 	if err := artistRows.Err(); err != nil {
 		return stats, err
+	}
+	stats.Artists = make([]model.ArtistStats, 0, len(aggregates))
+	for _, name := range order {
+		aggregate := aggregates[name]
+		aggregate.stats.AlbumCount = len(aggregate.albums)
+		stats.Artists = append(stats.Artists, aggregate.stats)
 	}
 	stats.ArtistCount = len(stats.Artists)
 	albums, err := s.Albums(ctx)

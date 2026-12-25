@@ -21,6 +21,7 @@ import (
 
 	"github.com/dhowden/tag"
 
+	"musify/internal/covers"
 	"musify/internal/model"
 	"musify/internal/store"
 )
@@ -29,13 +30,18 @@ type Scanner struct {
 	musicDir string
 	dataDir  string
 	store    *store.Store
+	resolver *covers.Resolver
 	mu       sync.Mutex
 	statusMu sync.RWMutex
 	status   model.ScanStatus
 }
 
-func New(musicDir, dataDir string, store *store.Store) *Scanner {
-	return &Scanner{musicDir: musicDir, dataDir: dataDir, store: store}
+func New(musicDir, dataDir string, store *store.Store, resolvers ...*covers.Resolver) *Scanner {
+	scanner := &Scanner{musicDir: musicDir, dataDir: dataDir, store: store}
+	if len(resolvers) > 0 {
+		scanner.resolver = resolvers[0]
+	}
+	return scanner
 }
 
 func (s *Scanner) Scan(ctx context.Context, forceHash bool) (int, error) {
@@ -177,6 +183,9 @@ func (s *Scanner) scanLocked(ctx context.Context, forceHash bool) (int, error) {
 		return 0, err
 	}
 	sort.Slice(tracks, func(i, j int) bool { return tracks[i].Path < tracks[j].Path })
+	if s.resolver != nil {
+		return s.resolver.Publish(ctx, tracks, s.store.PublishTracks)
+	}
 	return s.store.PublishTracks(ctx, tracks)
 }
 

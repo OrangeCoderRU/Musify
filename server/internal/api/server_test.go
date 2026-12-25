@@ -16,6 +16,7 @@ import (
 
 	"musify/internal/api"
 	"musify/internal/auth"
+	"musify/internal/covers"
 	"musify/internal/model"
 	"musify/internal/scanner"
 	"musify/internal/store"
@@ -41,21 +42,25 @@ func TestMusicAPI(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	musicScanner := scanner.New(musicDir, filepath.Join(root, "data"), database)
+	coverResolver := covers.NewResolver(database, covers.NewImageStore(filepath.Join(root, "data"), database),
+		covers.NewDownloader(time.Second, 1<<20, true), nil, musicDir, covers.Config{Fallback: true})
+	musicScanner := scanner.New(musicDir, filepath.Join(root, "data"), database, coverResolver)
 	generation, err := musicScanner.Scan(ctx, false)
 	if err != nil || generation != 1 {
 		t.Fatalf("scan: generation=%d err=%v", generation, err)
 	}
-	handler := api.New(database, authService, musicScanner, musicDir, filepath.Join(root, "data")).Handler()
+	handler := api.New(database, authService, musicScanner, musicDir, filepath.Join(root, "data"), coverResolver).Handler()
 
 	response := httptest.NewRecorder()
 	handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/", nil))
-	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `id="login-form"`) {
+	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `id="login-form"`) ||
+		!strings.Contains(response.Body.String(), `id="albums-grid"`) {
 		t.Fatalf("frontend: %d %s", response.Code, response.Body.String())
 	}
 	response = httptest.NewRecorder()
 	handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/app.js", nil))
-	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), "/v1/sync/status") {
+	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), "/v1/sync/status") ||
+		!strings.Contains(response.Body.String(), "/v1/library/albums") {
 		t.Fatalf("frontend script: %d", response.Code)
 	}
 
@@ -86,8 +91,29 @@ func TestMusicAPI(t *testing.T) {
 	}
 	track := manifest.Tracks[0]
 	if track.Title != "01 - Test" || track.Artist != "Artist" || track.Album != "Album" ||
-		track.DurationMS != 1000 || track.Format != "wav" || len(track.SHA256) != 64 {
+		track.DurationMS != 1000 || track.Format != "wav" || len(track.SHA256) != 64 || track.CoverID == nil {
 		t.Fatalf("unexpected track: %+v", track)
+	}
+
+	response = httptest.NewRecorder()
+	request = httptest.NewRequest(http.MethodGet, "/v1/covers/"+*track.CoverID, nil)
+	request.Header.Set("Authorization", "Bearer "+tokens.AccessToken)
+	handler.ServeHTTP(response, request)
+	if response.Code != http.StatusOK || response.Header().Get("Content-Type") != "image/jpeg" ||
+		!strings.Contains(response.Header().Get("Cache-Control"), "immutable") {
+		t.Fatalf("generated cover: %d headers=%v", response.Code, response.Header())
+	}
+
+	response = httptest.NewRecorder()
+	request = httptest.NewRequest(http.MethodGet, "/v1/covers/status", nil)
+	request.Header.Set("Authorization", "Bearer "+tokens.AccessToken)
+	handler.ServeHTTP(response, request)
+	var coverStats model.CoverStats
+	if err := json.Unmarshal(response.Body.Bytes(), &coverStats); err != nil {
+		t.Fatal(err)
+	}
+	if response.Code != http.StatusOK || coverStats.Total != 1 || coverStats.Generated != 1 || coverStats.Pending != 1 {
+		t.Fatalf("unexpected cover stats: %d %+v", response.Code, coverStats)
 	}
 
 	response = httptest.NewRecorder()
@@ -102,7 +128,8 @@ func TestMusicAPI(t *testing.T) {
 		storage.AlbumCount != 1 || storage.TotalBytes != track.Size || storage.TotalDurationMS != 1000 ||
 		storage.Generation != 1 || storage.Directory != musicDir || len(storage.Artists) != 1 ||
 		storage.Artists[0].Name != "Artist" || storage.Artists[0].TrackCount != 1 ||
-		storage.Artists[0].AlbumCount != 1 || storage.Artists[0].TotalBytes != track.Size || len(storage.Formats) != 1 {
+		storage.Artists[0].AlbumCount != 1 || storage.Artists[0].TotalBytes != track.Size ||
+		len(storage.Artists[0].Directories) != 1 || storage.Artists[0].Directories[0] != "Artist/Album" || len(storage.Formats) != 1 {
 		t.Fatalf("unexpected storage stats: %d %+v", response.Code, storage)
 	}
 

@@ -83,6 +83,40 @@
         <section class="panel">
             <div class="panel-heading">
                 <div>
+                    <p class="eyebrow">ИЗОБРАЖЕНИЯ АЛЬБОМОВ</p>
+                    <h2>Обложки</h2>
+                </div>
+                <button id="cover-retry-button" class="secondary" type="button">Повторить поиск</button>
+            </div>
+            <p class="muted">Поиск выполняется по исполнителю и альбому. При временной ошибке используется сгенерированная обложка.</p>
+            <p id="cover-current" class="muted" hidden></p>
+            <dl class="scan-details cover-details">
+                <div><dt>Всего альбомов</dt><dd id="covers-total">—</dd></div>
+                <div><dt>Локальные и встроенные</dt><dd id="covers-embedded">—</dd></div>
+                <div><dt>Найдено в интернете</dt><dd id="covers-external">—</dd></div>
+                <div><dt>Сгенерировано</dt><dd id="covers-generated">—</dd></div>
+                <div><dt>В очереди</dt><dd id="covers-pending">—</dd></div>
+                <div><dt>Требуют проверки</dt><dd id="covers-review">—</dd></div>
+                <div><dt>Не найдено</dt><dd id="covers-failed">—</dd></div>
+            </dl>
+        </section>
+
+        <section class="panel albums-panel">
+            <div class="panel-heading">
+                <div>
+                    <p class="eyebrow">КАТАЛОГ</p>
+                    <h2>Альбомы</h2>
+                </div>
+                <span id="albums-count" class="badge">—</span>
+            </div>
+            <input id="album-search" class="album-search" type="search" placeholder="Название альбома или исполнитель" aria-label="Фильтр альбомов">
+            <div id="albums-grid" class="album-grid" aria-live="polite"></div>
+            <p id="albums-empty" class="muted albums-empty" hidden>Альбомы не найдены</p>
+        </section>
+
+        <section class="panel">
+            <div class="panel-heading">
+                <div>
                     <p class="eyebrow">СОСТАВ КОЛЛЕКЦИИ</p>
                     <h2>Исполнители и форматы</h2>
                 </div>
@@ -93,7 +127,7 @@
             </div>
             <div id="artists-breakdown" class="table-wrap" role="tabpanel">
                 <table>
-                    <thead><tr><th>Исполнитель</th><th>Треков</th><th>Альбомов</th><th>Объём</th></tr></thead>
+                    <thead><tr><th>Исполнитель</th><th>Директории относительно music</th><th>Треков</th><th>Альбомов</th><th>Объём</th></tr></thead>
                     <tbody id="artists-body"></tbody>
                 </table>
             </div>

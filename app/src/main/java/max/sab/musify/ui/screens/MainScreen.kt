@@ -4,7 +4,7 @@ import android.net.Uri
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
@@ -38,7 +38,7 @@ private data class BottomDestination(val route: String, val label: String, val i
 
 private val bottomDestinations = listOf(
     BottomDestination("home", "Главная", Icons.Rounded.Home),
-    BottomDestination("library", "Библиотека", Icons.Rounded.LibraryMusic),
+    BottomDestination("library", "Библиотека", Icons.Rounded.Folder),
     BottomDestination("search", "Поиск", Icons.Rounded.Search),
     BottomDestination("settings", "Настройки", Icons.Rounded.Settings)
 )
@@ -55,6 +55,7 @@ fun MainScreen(
     val backStack by navController.currentBackStackEntryAsState()
     val route = backStack?.destination?.route
     val tracks by appViewModel.tracks.collectAsStateWithLifecycle()
+    val likedTracks by appViewModel.likedTracks.collectAsStateWithLifecycle()
     val albums by appViewModel.albums.collectAsStateWithLifecycle()
     val artists by appViewModel.artists.collectAsStateWithLifecycle()
     val recent by appViewModel.recentTracks.collectAsStateWithLifecycle()
@@ -119,22 +120,36 @@ fun MainScreen(
                     isRefreshing = refreshing,
                     onRefresh = appViewModel::refreshCatalog,
                     onSync = { navController.navigate("sync") },
-                    onPlay = playerViewModel::play
+                    onPlay = playerViewModel::play,
+                    onToggleLike = { appViewModel.toggleLikedTrack(it.id) }
                 )
             }
             composable("library") {
                 LibraryScreen(
                     tracks = tracks,
+                    likedTracks = likedTracks,
                     albums = albums,
                     artists = artists,
                     onPlay = playerViewModel::play,
+                    onToggleLike = { appViewModel.toggleLikedTrack(it.id) },
+                    onLikedPlaylist = { navController.navigate("playlist/liked") },
                     onAlbum = { album ->
                         navController.navigate("album/${Uri.encode(album.artist)}/${Uri.encode(album.title)}")
                     },
                     onArtist = { artist -> navController.navigate("artist/${Uri.encode(artist.name)}") }
                 )
             }
-            composable("search") { SearchScreen(searchViewModel, playerViewModel::play) }
+            composable("playlist/liked") {
+                LikedPlaylistScreen(
+                    tracks = likedTracks,
+                    onBack = navController::popBackStack,
+                    onPlay = playerViewModel::play,
+                    onToggleLike = { appViewModel.toggleLikedTrack(it.id) }
+                )
+            }
+            composable("search") {
+                SearchScreen(searchViewModel, playerViewModel::play, { appViewModel.toggleLikedTrack(it.id) })
+            }
             composable("settings") {
                 SettingsScreen(
                     viewModel = settingsViewModel,
@@ -158,6 +173,7 @@ fun MainScreen(
                     state = playerState,
                     onBack = navController::popBackStack,
                     onToggle = playerViewModel::togglePlayPause,
+                    onToggleLike = playerViewModel::toggleLikedTrack,
                     onNext = playerViewModel::next,
                     onPrevious = playerViewModel::previous,
                     onSeek = playerViewModel::seekTo,
@@ -178,6 +194,7 @@ fun MainScreen(
                         },
                         onBack = navController::popBackStack,
                         onPlay = playerViewModel::play,
+                        onToggleLike = { appViewModel.toggleLikedTrack(it.id) },
                         onSyncAlbum = {
                             syncViewModel.prepareAlbum(artist, title)
                             navController.navigate("sync")
@@ -197,7 +214,8 @@ fun MainScreen(
                         onAlbum = { album ->
                             navController.navigate("album/${Uri.encode(album.artist)}/${Uri.encode(album.title)}")
                         },
-                        onPlay = playerViewModel::play
+                        onPlay = playerViewModel::play,
+                        onToggleLike = { appViewModel.toggleLikedTrack(it.id) }
                     )
                 }
             }

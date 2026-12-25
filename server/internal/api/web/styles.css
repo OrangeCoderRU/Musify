@@ -74,17 +74,31 @@ progress::-moz-progress-bar { background: #5cdb8d; }
 .scan-details div { min-width: 0; }
 .scan-details dt { margin-bottom: 7px; color: #829087; font-size: 12px; }
 .scan-details dd { margin: 0; color: #d7e0da; font-size: 14px; line-height: 1.5; }
+.cover-details { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); margin-bottom: 0; }
+
+.album-search { max-width: 430px; margin: 4px 0 24px; }
+.album-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(155px, 1fr)); gap: 22px 18px; }
+.album-card { min-width: 0; }
+.album-art { position: relative; aspect-ratio: 1; display: grid; place-items: center; overflow: hidden; border: 1px solid #2b3930; border-radius: 13px; background: linear-gradient(145deg, #25362b, #151d18); color: #8fa497; font-size: 38px; font-weight: 800; }
+.album-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.album-art span { padding: 18px; overflow-wrap: anywhere; text-align: center; }
+.album-title { margin: 11px 0 4px; overflow: hidden; color: #edf4ef; font-size: 14px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.album-artist, .album-tracks { margin: 0; overflow: hidden; color: #91a097; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.album-tracks { margin-top: 4px; color: #718077; }
+.albums-empty { margin: 20px 0 0; text-align: center; }
 
 .breakdown-tabs { display: inline-flex; gap: 4px; margin: 4px 0 16px; padding: 4px; border: 1px solid #2b3930; border-radius: 11px; background: #0d120f; }
 .breakdown-tab { padding: 9px 15px; border: 0; border-radius: 8px; background: transparent; color: #91a097; font-weight: 650; }
 .breakdown-tab.active { background: #24362a; color: #72e49b; }
 .table-wrap { max-height: 560px; overflow: auto; }
 table { width: 100%; border-collapse: collapse; }
-#artists-breakdown table { min-width: 560px; }
+#artists-breakdown table { min-width: 900px; }
 th, td { padding: 15px 12px; border-bottom: 1px solid #253029; text-align: left; }
 th { position: sticky; top: 0; z-index: 1; background: #121814; color: #839087; font-size: 11px; letter-spacing: 1px; text-transform: uppercase; }
 td { color: #c8d3cb; }
 td:first-child { color: #eff5f0; font-weight: 750; }
+.directory-list { margin: 0; padding-left: 18px; color: #9fb2a5; font-size: 13px; line-height: 1.65; }
+.directory-list li { overflow-wrap: anywhere; }
 tbody tr:last-child td { border-bottom: 0; }
 .empty-row { color: #8e9c93; text-align: center; }
 .toast { position: fixed; right: 24px; bottom: 24px; max-width: min(420px, calc(100vw - 48px)); padding: 14px 18px; border: 1px solid #3a4b40; border-radius: 12px; background: #1c2720; color: #eef5f0; box-shadow: 0 16px 45px #0008; }
@@ -104,4 +118,6 @@ tbody tr:last-child td { border-bottom: 0; }
     .panel { padding: 20px; }
     .login-card { padding: 25px; }
     .scan-details { gap: 18px 12px; }
+    .album-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 12px; }
+    .album-search { max-width: none; }
 }

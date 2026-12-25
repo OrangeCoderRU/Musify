@@ -7,12 +7,14 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
 	"musify/internal/api"
 	"musify/internal/auth"
 	"musify/internal/config"
+	"musify/internal/covers"
 	"musify/internal/scanner"
 	"musify/internal/store"
 )
@@ -34,7 +36,30 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	musicScanner := scanner.New(cfg.MusicDir, cfg.DataDir, database)
+	coverDownloader := covers.NewDownloader(cfg.CoverRequestTimeout, cfg.CoverMaxBytes, false)
+	coverProviders := make([]covers.Provider, 0)
+	for _, name := range strings.Split(cfg.CoverProviders, ",") {
+		switch strings.ToLower(strings.TrimSpace(name)) {
+		case "musicbrainz":
+			coverProviders = append(coverProviders, covers.NewMusicBrainz(coverDownloader.Client(), cfg.CoverUserAgent))
+		case "itunes":
+			coverProviders = append(coverProviders, covers.NewITunes(coverDownloader.Client()))
+		case "web":
+			if cfg.CoverWebAPIKey != "" {
+				coverProviders = append(coverProviders, covers.NewBrave(coverDownloader.Client(), cfg.CoverWebEndpoint, cfg.CoverWebAPIKey))
+			}
+		case "":
+		default:
+			log.Printf("unknown cover provider %q", name)
+		}
+	}
+	coverResolver := covers.NewResolver(database, covers.NewImageStore(cfg.DataDir, database), coverDownloader,
+		coverProviders, cfg.MusicDir, covers.Config{
+			Enabled: cfg.CoverFetchEnabled, Fallback: cfg.CoverFallback, MinScore: cfg.CoverMinScore,
+			RequestTimeout: cfg.CoverRequestTimeout, RetryBase: time.Minute,
+		})
+	go coverResolver.Run(ctx)
+	musicScanner := scanner.New(cfg.MusicDir, cfg.DataDir, database, coverResolver)
 	scanCtx, cancelScan := context.WithTimeout(ctx, 2*time.Hour)
 	generation, err := musicScanner.Scan(scanCtx, false)
 	cancelScan()
@@ -44,7 +69,7 @@ func main() {
 		log.Printf("initial scan published generation %d", generation)
 	}
 
-	apiServer := api.New(database, authService, musicScanner, cfg.MusicDir, cfg.DataDir)
+	apiServer := api.New(database, authService, musicScanner, cfg.MusicDir, cfg.DataDir, coverResolver)
 	httpServer := &http.Server{
 		Addr: cfg.Addr, Handler: apiServer.Handler(),
 		ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 90 * time.Second,

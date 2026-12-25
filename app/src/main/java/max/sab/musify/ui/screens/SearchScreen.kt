@@ -25,7 +25,11 @@ import max.sab.musify.ui.components.TrackRow
 import max.sab.musify.ui.viewmodel.SearchViewModel
 
 @Composable
-fun SearchScreen(viewModel: SearchViewModel, onPlay: (Track, List<Track>) -> Unit) {
+fun SearchScreen(
+    viewModel: SearchViewModel,
+    onPlay: (Track, List<Track>) -> Unit,
+    onToggleLike: (Track) -> Unit
+) {
     val query by viewModel.query.collectAsStateWithLifecycle()
     val results by viewModel.results.collectAsStateWithLifecycle()
     Column(modifier = Modifier.fillMaxSize()) {
@@ -50,7 +54,7 @@ fun SearchScreen(viewModel: SearchViewModel, onPlay: (Track, List<Track>) -> Uni
             results.isEmpty() -> EmptyState("Ничего не найдено", "Попробуйте изменить запрос")
             else -> LazyColumn(modifier = Modifier.padding(top = 10.dp)) {
                 items(results, key = { it.id }) { track ->
-                    TrackRow(track, onClick = { onPlay(track, results) })
+                    TrackRow(track, onClick = { onPlay(track, results) }, onToggleLike = { onToggleLike(track) })
                 }
             }
         }

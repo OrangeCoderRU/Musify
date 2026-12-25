@@ -43,6 +43,7 @@ fun AlbumScreen(
     tracks: List<Track>,
     onBack: () -> Unit,
     onPlay: (Track, List<Track>) -> Unit,
+    onToggleLike: (Track) -> Unit,
     onSyncAlbum: () -> Unit
 ) {
     val ordered = tracks.sortedWith(compareBy(Track::discNumber, Track::trackNumber, Track::title))
@@ -53,7 +54,7 @@ fun AlbumScreen(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                CoverArt(album.coverId, Modifier.size(220.dp))
+                CoverArt(album.coverId, Modifier.size(220.dp), album.localCoverPath)
                 Text(album.title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(top = 20.dp))
                 Text(
                     "${album.artist} · ${album.downloadedTrackCount} из ${album.trackCount} скачано",
@@ -78,7 +79,7 @@ fun AlbumScreen(
             }
         }
         items(ordered, key = { it.id }) { track ->
-            TrackRow(track, onClick = { onPlay(track, ordered) }, trackNumber = track.trackNumber)
+            TrackRow(track, onClick = { onPlay(track, ordered) }, onToggleLike = { onToggleLike(track) }, trackNumber = track.trackNumber)
         }
     }
 }
@@ -91,7 +92,8 @@ fun ArtistScreen(
     tracks: List<Track>,
     onBack: () -> Unit,
     onAlbum: (Album) -> Unit,
-    onPlay: (Track, List<Track>) -> Unit
+    onPlay: (Track, List<Track>) -> Unit,
+    onToggleLike: (Track) -> Unit
 ) {
     val artistAlbums = albums.filter { it.artist == artist.name }
     val artistTracks = tracks.filter {
@@ -135,7 +137,7 @@ fun ArtistScreen(
             Text("Все треки", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(20.dp))
         }
         items(artistTracks, key = { it.id }) { track ->
-            TrackRow(track, onClick = { onPlay(track, artistTracks) })
+            TrackRow(track, onClick = { onPlay(track, artistTracks) }, onToggleLike = { onToggleLike(track) })
         }
     }
 }
